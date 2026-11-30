@@ -48,8 +48,8 @@ export function UpdatesSection() {
             <Toggle value={ready && live.automaticChecks && live.automaticDownloads} disabled={!ready} accessibilityLabel={setting("general.autoUpdate").title} onChange={setAutoInstall} />
           </Row>
         )}
-        {live?.channel && (
-          <Row anchor="general.updateChannel">
+        <Row anchor="general.updateChannel">
+          {live?.channel ? (
             <Segmented
               value={live.channel}
               options={[
@@ -58,8 +58,8 @@ export function UpdatesSection() {
               ]}
               onChange={(channel) => ready && setUpdaterPrefs({ channel })}
             />
-          </Row>
-        )}
+          ) : null}
+        </Row>
         <Row anchor="general.version" title={`${APP} ${version}`} description={<VersionDetails status={status} />}>
           {live && (
             <View style={CHECK_NOW}>

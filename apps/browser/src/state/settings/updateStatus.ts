@@ -34,6 +34,10 @@ export function updaterBusy(state: UpdaterState | undefined): boolean {
   return state.sessionInProgress || phase === "waiting" || phase === "checking" || phase === "downloading" || phase === "installing";
 }
 
+export function offersUpdateChannels(state: UpdaterState | undefined): boolean {
+  return !!state?.available && !!state.channel;
+}
+
 export function updateUnderWay(state: UpdaterState | undefined): boolean {
   const phase = state?.available ? state.switchCheck?.phase : undefined;
   return phase === "downloading" || phase === "installing";

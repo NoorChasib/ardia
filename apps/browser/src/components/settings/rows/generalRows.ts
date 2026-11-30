@@ -137,6 +137,7 @@ export const generalRows = {
           explained: true,
           description: "Nightly gets fixes first.",
           keywords: ["nightly", "stable", "beta"],
+          shown: (_, env) => !!env.updateChannelsOffered,
         },
         version: {
           title: "Version",

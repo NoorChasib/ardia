@@ -17,6 +17,9 @@ import { liquidGlass } from "../ui/Glass";
 import { PopUp } from "../ui/Field";
 import { Text } from "../ui/Text";
 import { updateSettings } from "../../state/settings/actions";
+import { updater } from "../../state/settings/paneData";
+import { useResource } from "../../state/settings/resources";
+import { offersUpdateChannels } from "../../state/settings/updateStatus";
 import type { Settings } from "../../state/settings/settings";
 import { officialPlugins } from "../../state/plugins/official";
 import { officialNamesInSettings } from "../../state/plugins/officialView";
@@ -33,7 +36,8 @@ export function UnshownSettingsProvider({ children }: { children: ReactNode }) {
   const syncOn = useSync((s) => s.enabled);
   const calendarAccess = useCalendar((s) => s.access === "fullAccess" || s.access === "fixture");
   const official = usePlugins((s) => officialNamesInSettings(officialPlugins(s)).join(" "));
-  const ids = useSettings((s) => unshownSettings(s, { top, glass: liquidGlass, syncOn, calendarAccess, officialPlugins: official ? official.split(" ") : [] }));
+  const updateChannelsOffered = offersUpdateChannels(useResource(updater)[0]);
+  const ids = useSettings((s) => unshownSettings(s, { top, glass: liquidGlass, syncOn, calendarAccess, updateChannelsOffered, officialPlugins: official ? official.split(" ") : [] }));
   const unshown = useMemo(() => new Set(ids ? ids.split("\n") : []), [ids]);
   return <UnshownSettingsContext.Provider value={unshown}>{children}</UnshownSettingsContext.Provider>;
 }
