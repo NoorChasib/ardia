@@ -431,6 +431,18 @@ test("with Minimalism mode off, searching favicons or site logos still finds Min
   assert.equal(findSetting("appearance.minimalismPinnedIcons").description.includes("With Letters"), true);
 });
 
+test("on the Mac, before calendar access, searching meeting settings still finds them and says what they need", async () => {
+  const { unshownSettings } = await import("./settingsIndex.ts");
+  const { DEFAULT_SETTINGS } = await import("../../state/settings/settings.ts");
+  const { settingsResults } = await import("./SettingsSearch.tsx");
+  const unshown = new Set(unshownSettings(DEFAULT_SETTINGS, { top: false, calendarAccess: false }).split("\n").filter(Boolean));
+  for (const [query, id] of [["meeting alert", "automations.meetingAlert"], ["show alerts", "automations.meetingAlertCondition"], ["calendar preview", "automations.calendarPreview"], ["countdown", "automations.countdown"], ["group tabs for meetings", "automations.groupMeetingTabs"]]) {
+    assert.ok(unshown.has(id), id);
+    assert.equal(settingsResults(query, unshown).find((h) => h.entry.id === id)?.entry.needs, "Allow calendar access to use this", query);
+  }
+  assert.ok(settingsResults("calendar access", unshown).some((h) => h.entry.id === "automations.calendarAccess"));
+});
+
 test("searching for hiding or showing the control pill surfaces advanced.showCliPill", () => {
   for (const query of ["show control pill", "hide control pill", "dismiss control pill"]) {
     assert.ok(ids(query).includes("advanced.showCliPill"), query);

@@ -4,6 +4,7 @@ import { PLATFORM_FEATURES } from "../../../lib/platformFeatures";
 
 const calendarOffered = () => PLATFORM_FEATURES.calendar;
 const calendarOn = (_: unknown, env: SettingsEnv) => PLATFORM_FEATURES.calendar && !!env.calendarAccess;
+const CALENDAR_ACCESS_HINT = calendarOffered() ? { needs: "Allow calendar access to use this" } : {};
 const LINK_WORDS = ["arc", "air traffic control", "atc", "links from other apps", "route links", "open links in profile", "default browser"];
 
 export const automationRows = {
@@ -20,7 +21,7 @@ export const automationRows = {
           title: "Meeting alert",
           keywords: ["reminder", "join", "popup", "show next meeting alert"],
           shown: calendarOn,
-          needs: "Allow calendar access to use this",
+          ...CALENDAR_ACCESS_HINT,
         },
         meetingAlertCondition: {
           title: "Show alerts",
@@ -28,28 +29,28 @@ export const automationRows = {
           description: "With Always, alerts also show while you're in another app.",
           keywords: ["system alerts", "banner"],
           shown: calendarOn,
-          needs: "Allow calendar access to use this",
+          ...CALENDAR_ACCESS_HINT,
         },
         calendarPreview: {
           title: "Show calendar preview",
           description: "Hover a pinned calendar tab to see your day.",
           keywords: ["hover"],
           shown: calendarOn,
-          needs: "Allow calendar access to use this",
+          ...CALENDAR_ACCESS_HINT,
         },
         countdown: {
           title: "Countdown to next meeting",
           description: "How long before a meeting the badge appears.",
           keywords: ["countdown", "minutes", "lead time", "next meeting", "start countdown", "now", "dismiss", "show time to next meeting"],
           shown: calendarOn,
-          needs: "Allow calendar access to use this",
+          ...CALENDAR_ACCESS_HINT,
         },
         groupMeetingTabs: {
           title: "Group tabs for meetings",
           description: "Joining a call puts its tabs in a group.",
           keywords: ["zoom", "meet", "call", "tab groups", "automatically group tabs for meetings", "calendar"],
           shown: calendarOn,
-          needs: "Allow calendar access to use this",
+          ...CALENDAR_ACCESS_HINT,
         },
       },
     },
