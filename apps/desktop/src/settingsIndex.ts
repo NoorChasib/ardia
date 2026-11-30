@@ -19,3 +19,4 @@ export const sectionUnavailable = (pane: string | null | undefined, section: str
   return entries.length > 0 && entries.every((entry) => hiddenSettings.has(entry.id));
 };
 export const SETTINGS_INDEX: typeof shared.SETTINGS_INDEX = shared.SETTINGS_INDEX.filter((item) => !hiddenSettings.has(item.entry.id));
+export const settingsIndexWith: typeof shared.settingsIndexWith = (keywords) => shared.settingsIndexWith(keywords).filter((item) => !settingUnavailable(item.entry.id));

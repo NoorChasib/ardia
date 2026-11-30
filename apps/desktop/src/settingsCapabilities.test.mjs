@@ -29,6 +29,31 @@ test("Settings navigation and search leave out the unavailable Web engine rows a
   assert.equal(index.settingUnavailable(undefined), false);
 });
 
+test("Settings search finds only the rows Settings shows, with plugin keywords too", async () => {
+  const { registerHooks } = await import("node:module");
+  const sharedIndexUrl = new URL("../../browser/src/components/settings/settingsIndex.ts", import.meta.url).href;
+  const adapterUrl = new URL("./settingsIndex.ts", import.meta.url).href;
+  registerHooks({
+    resolve(specifier, context, next) {
+      const resolved = next(specifier, context);
+      return resolved.url === sharedIndexUrl && context.parentURL !== adapterUrl ? { ...resolved, url: adapterUrl } : resolved;
+    },
+  });
+  const { settingsResults } = await import("../../browser/src/components/settings/SettingsSearch.tsx");
+  const { search } = await import("../../browser/src/components/settings/searchMatch.ts");
+  const ids = (items) => items.map((item) => item.entry.id);
+  const shown = sharedIndex.SETTINGS.map((entry) => entry.id).filter((id) => !index.settingUnavailable(id));
+  assert.deepEqual(ids(index.settingsIndexWith({})), shown);
+  const withAlias = index.settingsIndexWith({ "advanced.pageEngine": ["quokka"], "general.askBefore": ["quokka"] });
+  assert.deepEqual(ids(withAlias), shown);
+  assert.deepEqual(ids(search(withAlias, "quokka")), ["general.askBefore"]);
+  for (const [query, id] of [["webkit", "general.engineMode"], ["webkit", "advanced.offerWebKitForProtectedVideo"], ["website engines", "advanced.websiteEngines"], ["upscaling", "tabs.videoUpscaling"], ["install updates automatically", "general.autoUpdate"]]) {
+    assert.ok(ids(search(sharedIndex.SETTINGS_INDEX, query)).includes(id), `the shared index finds ${id} for “${query}”`);
+    assert.equal(ids(settingsResults(query, new Set())).includes(id), false, `“${query}” finds ${id}, which Settings hides here`);
+  }
+  assert.ok(ids(settingsResults("ask before", new Set())).includes("general.askBefore"));
+});
+
 test("Settings form primitives drop unavailable rows and keep available ones unchanged", () => {
   for (const anchor of hidden) assert.equal(form.Row({ anchor }), null, anchor);
   assert.equal(form.Anchor({ id: "general.defaultBrowser", children: null }), null);
