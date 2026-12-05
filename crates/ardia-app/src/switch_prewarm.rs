@@ -21,7 +21,7 @@ pub struct Wakes {
 
 impl Default for Wakes {
     fn default() -> Self {
-        Wakes::new(!turned_off(std::env::var(PREWARM_ENV).ok().as_deref()))
+        Wakes::from_env(&|name| std::env::var(name).ok())
     }
 }
 
@@ -31,6 +31,10 @@ impl Wakes {
             on,
             last: HashMap::new(),
         }
+    }
+
+    pub fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Wakes {
+        Wakes::new(!turned_off(env(PREWARM_ENV).as_deref()))
     }
 
     pub fn due(&self, window: &WindowId, now: Instant) -> bool {
@@ -91,6 +95,16 @@ mod tests {
 
     use super::*;
     use crate::tab_lifecycle::tests::World;
+
+    fn world(hidden: usize) -> World {
+        let world = World::new(hidden);
+        world.app.bridge.lock().switch_prewarms = Wakes::new(true);
+        world
+    }
+
+    fn launched_with_off(name: &str) -> Option<String> {
+        (name == "ARDIA_SWITCH_PREWARM").then(|| "off".to_owned())
+    }
 
     fn window_of(world: &World, tab: &TabId) -> WindowId {
         world
@@ -175,17 +189,29 @@ mod tests {
     }
 
     #[test]
-    fn a_press_wakes_the_shown_page_it_names_and_no_other() {
-        let world = World::new(1);
+    fn the_first_named_page_takes_the_wake_and_the_gap_covers_the_whole_window() {
+        let world = world(1);
         let window = window_of(&world, &world.front);
-        press(&world, &window, std::slice::from_ref(&world.front));
-        assert_eq!(wakes(&world, &world.front), 1);
-        assert_eq!(wakes(&world, &world.hidden[0]), 0);
+        let front = world.front.clone();
+        let other = world.hidden[0].clone();
+        let clock = held_clock(&world);
+        press(&world, &window, &[front.clone(), other.clone()]);
+        assert_eq!((wakes(&world, &front), wakes(&world, &other)), (1, 0));
+        advance(&clock, 99);
+        press(&world, &window, &[other.clone(), front.clone()]);
+        assert_eq!(
+            (wakes(&world, &front), wakes(&world, &other)),
+            (1, 0),
+            "the gap is the window's, not the page's"
+        );
+        advance(&clock, 1);
+        press(&world, &window, &[other.clone(), front.clone()]);
+        assert_eq!((wakes(&world, &front), wakes(&world, &other)), (1, 1));
     }
 
     #[test]
     fn the_gap_is_100_ms_and_each_window_keeps_its_own() {
-        let world = World::new(0);
+        let world = world(0);
         let first = window_of(&world, &world.front);
         let (second, second_page) = second_window(&world);
         let clock = held_clock(&world);
@@ -208,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_page_of_another_window_is_never_woken() {
-        let world = World::new(0);
+        let world = world(0);
         let first = window_of(&world, &world.front);
         let (_, second_page) = second_window(&world);
         press(&world, &first, std::slice::from_ref(&second_page));
@@ -223,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_page_without_page_script_is_passed_over_and_leaves_the_gap_unused() {
-        let world = World::new(0);
+        let world = world(0);
         let window = window_of(&world, &world.front);
         let _clock = held_clock(&world);
         let settings = open(&world, &window, "chrome://version/");
@@ -252,12 +278,25 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_off_a_press_sends_nothing() {
-        let world = World::new(0);
+    fn launched_with_the_switch_off_a_press_sends_nothing() {
+        let world = world(0);
         let window = window_of(&world, &world.front);
-        world.app.bridge.lock().switch_prewarms = Wakes::new(false);
+        world.app.bridge.lock().switch_prewarms = Wakes::from_env(&launched_with_off);
         press(&world, &window, std::slice::from_ref(&world.front));
         assert_eq!(wakes(&world, &world.front), 0);
+    }
+
+    #[test]
+    fn the_launch_setting_is_ardia_switch_prewarm() {
+        let window = WindowId::new("w-launch");
+        let now = Instant::now();
+        assert!(!Wakes::from_env(&launched_with_off).due(&window, now));
+        assert!(Wakes::from_env(&|_| None).due(&window, now));
+        assert!(
+            Wakes::from_env(&|name| (name != "ARDIA_SWITCH_PREWARM").then(|| "off".to_owned()))
+                .due(&window, now),
+            "only that name is read"
+        );
     }
 
     #[test]

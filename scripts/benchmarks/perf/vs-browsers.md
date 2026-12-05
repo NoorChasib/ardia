@@ -110,15 +110,15 @@ so keys don't wake. xbench's CDP-driven switch doesn't click, so its row doesn't
 (Its switch, `ARDIA_SWITCH_PREWARM`, went on 2026-10-26, after it shipped in 0.2.40.)
 
 The GPUI app carried `wakeFrames` over in its page_script but nothing called it. It now does the same from the browser
-window (`crates/ardia-app/src/switch_prewarm.rs`): a left press or release that doesn't land on a native view (a page
-or its docked DevTools) wakes the first page on screen that runs page_script, at most once per 100 ms per window. GPUI
-is told of a press on a page too, before the page's view gets it, so the window asks GPUI's native view hit test and
-leaves those presses to the page. The window names the pages on screen: the outgoing page while a switch holds it up,
-else the shown panes, or the page in full screen. `ARDIA_SWITCH_PREWARM=off` (or `0`, `false`) at launch still turns
-it off. GPUI picks a sidebar row on the press itself, so there the wake leads the switch only by the time from the
-press to the frame that places the incoming page; rows picked on release (any row while the hidden sidebar floats in
-from the window's edge, a row inside a selection of several, a tab in a Top Apps folder's panel) get the whole press
-as lead, as in the React Native app.
+window (`crates/ardia-app/src/switch_prewarm.rs`): a left press or release that doesn't land on a native view (a page or
+its docked DevTools) wakes the first page on screen that runs page_script, at most once per 100 ms per window. GPUI is
+told of a press on a page too, before the page's view gets it, so the window asks GPUI's native view hit test and leaves
+those presses to the page. The window names the pages on screen: the outgoing page while a switch holds it up, else the
+shown panes or the page in full screen, then an open Peek page. `ARDIA_SWITCH_PREWARM=off` (or `0`, `false`) at launch
+still turns it off. GPUI picks a sidebar row on the press itself, so there the wake leads the switch only by the time
+from the press to the frame that places the incoming page; rows picked on release (any row while the hidden sidebar
+floats in from the window's edge, a row inside a selection of several, a tab in a Top Apps folder's panel) get the whole
+press as lead, as in the React Native app.
 
 **Same-site link click (GitHub issue #795, measured 2026-11-07).** A same-site click swaps the page's view, and the hide
 of the old one dropped its own compositor (ArdiaCore hosts each page's NSView, so each has one) and its frame with it, so

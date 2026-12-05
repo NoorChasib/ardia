@@ -3623,10 +3623,19 @@ impl BrowserWindowView {
     }
 
     fn displayed_pages(&self) -> Vec<TabId> {
-        match &self.switch_hold {
-            Some(hold) => vec![hold.outgoing.clone()],
-            None => self.shown_page_ids(),
+        if let Some(hold) = &self.switch_hold {
+            return vec![hold.outgoing.clone()];
         }
+        let mut shown = self.shown_page_ids();
+        if let Some(peek) = self
+            .state
+            .shown_peek(self.window_id.as_str())
+            .filter(|_| self.full_screen_page().is_none())
+            && !shown.contains(&peek.tab_id)
+        {
+            shown.push(peek.tab_id.clone());
+        }
+        shown
     }
 
     pub(crate) fn visible_tabs(&self) -> Vec<Arc<Tab>> {

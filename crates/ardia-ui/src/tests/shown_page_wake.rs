@@ -230,3 +230,29 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
         "a page in full screen is the only one on screen"
     );
 }
+
+#[gpui::test]
+fn an_open_peek_page_is_named_after_the_page_under_it(cx: &mut TestAppContext) {
+    let browser = Browser::open(cx);
+    let shown = browser.active();
+    let at = empty_sidebar(&browser, cx);
+    browser.act(
+        cx,
+        Action::OpenPeek {
+            window: browser.window.clone(),
+            url: "https://peek.example".into(),
+            source: None,
+        },
+    );
+    assert!(browser.bounds(cx, "peek-overlay").is_some());
+    let peek = browser
+        .state()
+        .shown_peek(browser.window.as_str())
+        .expect("the peek is shown")
+        .tab_id
+        .clone();
+    assert_eq!(
+        woken_by_a_press(&browser, cx, at),
+        vec![(browser.window.clone(), vec![shown, peek])]
+    );
+}
