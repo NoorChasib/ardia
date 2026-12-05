@@ -237,8 +237,13 @@ mod tests {
         let world = world(0);
         let first = window_of(&world, &world.front);
         let (_, second_page) = second_window(&world);
+        let _clock = held_clock(&world);
         press(&world, &first, std::slice::from_ref(&second_page));
-        assert_eq!(wakes(&world, &second_page), 0);
+        assert_eq!(
+            (wakes(&world, &second_page), wakes(&world, &world.front)),
+            (0, 0),
+            "nothing stands in for a page the window doesn't have"
+        );
         press(&world, &first, std::slice::from_ref(&world.front));
         assert_eq!(
             wakes(&world, &world.front),

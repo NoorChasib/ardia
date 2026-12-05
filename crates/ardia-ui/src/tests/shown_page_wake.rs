@@ -190,8 +190,30 @@ fn while_a_cold_switch_holds_the_old_page_up_the_wake_names_the_old_page(cx: &mu
     assert_eq!(browser.active(), second);
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        vec![(browser.window.clone(), vec![first])],
+        vec![(browser.window.clone(), vec![first.clone()])],
         "the old page is the one on screen until the new one draws"
+    );
+    browser.act(
+        cx,
+        Action::OpenPeek {
+            window: browser.window.clone(),
+            url: "https://peek.example".into(),
+            source: None,
+        },
+    );
+    browser.redraw(cx);
+    assert!(browser.bounds(cx, "switch-hold-shield").is_some());
+    assert!(browser.bounds(cx, "peek-overlay").is_some());
+    let peek = browser
+        .state()
+        .shown_peek(browser.window.as_str())
+        .expect("the peek is shown")
+        .tab_id
+        .clone();
+    assert_eq!(
+        woken_by_a_press(&browser, cx, at),
+        vec![(browser.window.clone(), vec![first, peek])],
+        "a Peek opened while the hold is up is on screen too"
     );
     crate::sidebar::motion_clock::run_freely();
 }
