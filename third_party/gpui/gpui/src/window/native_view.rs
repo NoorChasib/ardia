@@ -410,7 +410,7 @@ impl Window {
     /// GPUI hitbox is above it there. A native view's rounded corners are
     /// see-through, so a position in one reaches whatever is beneath the view
     /// and the element that holds it.
-    pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
+    pub fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
         let mut see_through: Option<HitboxId> = None;
         for hitbox in self.rendered_frame.hitboxes.iter().rev() {
             let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);

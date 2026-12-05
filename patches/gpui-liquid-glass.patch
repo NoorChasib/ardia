@@ -25328,7 +25328,7 @@ index 0000000000000000000000000000000000000000..9f560bd6935cbbb4230d606be7849ba7
 +    builder.build()
 +}
 diff --git a/third_party/gpui/gpui/src/window/native_view.rs b/third_party/gpui/gpui/src/window/native_view.rs
-index 06287b497b994a63b62b305528381a3e1e092727..b2a8acc137a1feced67cc227099b66b83115fc62 100644
+index 06287b497b994a63b62b305528381a3e1e092727..6cec79c70dc64ec14a40930362761841a2beca85 100644
 --- a/third_party/gpui/gpui/src/window/native_view.rs
 +++ b/third_party/gpui/gpui/src/window/native_view.rs
 @@ -1,9 +1,9 @@
@@ -25559,10 +25559,7 @@ index 06287b497b994a63b62b305528381a3e1e092727..b2a8acc137a1feced67cc227099b66b8
  
      /// The native view that a mouse event at this position reaches, if no
 -    /// GPUI hitbox is above it there.
-+    /// GPUI hitbox is above it there. A native view's rounded corners are
-+    /// see-through, so a position in one reaches whatever is beneath the view
-+    /// and the element that holds it.
-     pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
+-    pub(super) fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
 -        let hit_test = self.rendered_frame.hit_test(position);
 -        let topmost = hit_test.ids.first()?;
 -        self.rendered_frame
@@ -25571,6 +25568,10 @@ index 06287b497b994a63b62b305528381a3e1e092727..b2a8acc137a1feced67cc227099b66b8
 -            .iter()
 -            .find(|native_view| native_view.hitbox_id == *topmost)
 -            .map(|native_view| native_view.id)
++    /// GPUI hitbox is above it there. A native view's rounded corners are
++    /// see-through, so a position in one reaches whatever is beneath the view
++    /// and the element that holds it.
++    pub fn hit_test_native_view(&self, position: Point<Pixels>) -> Option<NativeViewId> {
 +        let mut see_through: Option<HitboxId> = None;
 +        for hitbox in self.rendered_frame.hitboxes.iter().rev() {
 +            let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);

@@ -260,6 +260,7 @@ pub struct Bridge {
     pub deferred_activate: HashMap<WindowId, (EngineWindowId, EngineTabId, TabId, u64)>,
     pub tab_switches: HashMap<WindowId, TabSwitchTicket>,
     pub tab_switch_generation: u64,
+    pub(crate) switch_prewarms: crate::switch_prewarm::Wakes,
     pub strip_follow: crate::strip_follow::StripFollow,
     pub window_profiles: HashMap<WindowId, ProfileId>,
     pub applied: HashMap<TabId, Applied>,
@@ -5406,6 +5407,10 @@ impl UiHost for AppCoordinator {
         self.post(move |coordinator| {
             coordinator.release_tab_switch(&window_id, &tab_id, ticket);
         });
+    }
+
+    fn wake_shown_page(&self, window_id: &WindowId, shown: &[TabId]) {
+        self.prewarm_switch(window_id, shown);
     }
 
     fn capture_shown(

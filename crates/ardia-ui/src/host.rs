@@ -790,6 +790,8 @@ pub trait UiHost: Send + Sync + 'static {
 
     fn finish_tab_switch(&self, _window_id: &WindowId, _tab_id: &TabId, _ticket: u64) {}
 
+    fn wake_shown_page(&self, _window_id: &WindowId, _shown: &[TabId]) {}
+
     fn capture_shown(&self, _window_id: &WindowId) -> Option<crate::window::capture::CaptureShown> {
         None
     }

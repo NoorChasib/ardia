@@ -171,6 +171,7 @@ pub mod site;
 pub(crate) mod sparse_files;
 pub mod spawn;
 pub mod strip_follow;
+pub mod switch_prewarm;
 pub mod symbols;
 pub mod sync_engine;
 pub mod sync_status;

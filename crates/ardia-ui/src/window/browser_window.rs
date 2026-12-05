@@ -192,6 +192,14 @@ fn pointer_tracker(cx: &Context<BrowserWindowView>) -> AnyElement {
         view.pointer_exited = !inside.contains(&event.position);
     });
     let exited = cx.listener(|view, _: &gpui::MouseExitEvent, _, _| view.pointer_exited = true);
+    let pressed = cx.listener(|view, _: &gpui::MouseDownEvent, _, _| {
+        view.host
+            .wake_shown_page(&view.window_id, &view.displayed_pages())
+    });
+    let released = cx.listener(|view, _: &gpui::MouseUpEvent, _, _| {
+        view.host
+            .wake_shown_page(&view.window_id, &view.displayed_pages())
+    });
     gpui::canvas(
         |_, _, _| {},
         move |_, _, window: &mut Window, _: &mut App| {
@@ -205,11 +213,33 @@ fn pointer_tracker(cx: &Context<BrowserWindowView>) -> AnyElement {
                     exited(event, window, cx)
                 }
             });
+            window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture
+                    && left_button_off_pages(window, event.button, event.position)
+                {
+                    pressed(event, window, cx)
+                }
+            });
+            window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture
+                    && left_button_off_pages(window, event.button, event.position)
+                {
+                    released(event, window, cx)
+                }
+            });
         },
     )
     .absolute()
     .size_full()
     .into_any_element()
+}
+
+fn left_button_off_pages(
+    window: &Window,
+    button: MouseButton,
+    position: gpui::Point<gpui::Pixels>,
+) -> bool {
+    button == MouseButton::Left && window.hit_test_native_view(position).is_none()
 }
 
 fn backdrop_frame(window: &Window, layout: Option<&ChromeLayout>) -> [f32; 4] {
@@ -3590,6 +3620,13 @@ impl BrowserWindowView {
 
     fn shown_page_ids(&self) -> Vec<TabId> {
         shown_page_ids_in(&self.state, &self.window_id)
+    }
+
+    fn displayed_pages(&self) -> Vec<TabId> {
+        match &self.switch_hold {
+            Some(hold) => vec![hold.outgoing.clone()],
+            None => self.shown_page_ids(),
+        }
     }
 
     pub(crate) fn visible_tabs(&self) -> Vec<Arc<Tab>> {
