@@ -168,6 +168,7 @@ fn a_row_press_wakes_the_page_it_leaves_before_it_switches(cx: &mut TestAppConte
     assert_eq!(browser.active(), second);
     let row = tab_row(&browser, cx, &first).center();
     browser.host.take_woken_pages();
+    browser.host.take_active_when_woken();
     let mut visual = VisualTestContext::from_window(browser.handle.into(), cx);
     visual.simulate_mouse_down(row, MouseButton::Left, Modifiers::none());
     visual.run_until_parked();
@@ -178,8 +179,13 @@ fn a_row_press_wakes_the_page_it_leaves_before_it_switches(cx: &mut TestAppConte
     );
     assert_eq!(
         browser.host.take_woken_pages(),
-        vec![(browser.window.clone(), vec![second])],
-        "the wake reaches the page shown when the press lands, ahead of the switch"
+        vec![(browser.window.clone(), vec![second.clone()])],
+        "the wake reaches the page shown when the press lands"
+    );
+    assert_eq!(
+        browser.host.take_active_when_woken(),
+        vec![Some(second)],
+        "and goes out before the switch, while that page is still the active one"
     );
     let mut visual = VisualTestContext::from_window(browser.handle.into(), cx);
     visual.simulate_mouse_up(row, MouseButton::Left, Modifiers::none());
@@ -332,7 +338,7 @@ fn a_peek_is_left_out_while_a_page_is_in_full_screen(cx: &mut TestAppContext) {
     let named =
         |held: Option<&TabId>| displayed_page_ids_in(&browser.state(), &browser.window, held);
     assert_eq!(named(None), vec![shown.clone(), peek.clone()]);
-    assert_eq!(named(Some(&outgoing)), vec![outgoing.clone(), peek.clone()]);
+    assert_eq!(named(Some(&outgoing)), vec![outgoing.clone(), peek]);
     browser
         .host
         .store()

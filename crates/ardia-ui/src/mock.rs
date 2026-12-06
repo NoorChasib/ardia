@@ -289,6 +289,7 @@ struct Recorded {
     remembered_pictures: Vec<TabId>,
     finished_tab_switches: Vec<(WindowId, TabId)>,
     woken_pages: Vec<(WindowId, Vec<TabId>)>,
+    active_when_woken: Vec<Option<TabId>>,
     switcher_keys_up: bool,
     launch_cards: std::collections::HashSet<TabId>,
     user_zooms: Vec<(WindowId, TabId)>,
@@ -450,6 +451,10 @@ impl MockUiHost {
 
     pub fn take_woken_pages(&self) -> Vec<(WindowId, Vec<TabId>)> {
         std::mem::take(&mut self.recorded.lock().woken_pages)
+    }
+
+    pub fn take_active_when_woken(&self) -> Vec<Option<TabId>> {
+        std::mem::take(&mut self.recorded.lock().active_when_woken)
     }
 
     pub fn close_menu(&self, keys_up: bool) {
@@ -1056,10 +1061,16 @@ impl UiHost for MockUiHost {
     }
 
     fn wake_shown_page(&self, window_id: &WindowId, shown: &[TabId]) {
-        self.recorded
-            .lock()
+        let active = self
+            .store()
+            .snapshot()
+            .active_tab(window_id.as_str())
+            .map(|tab| tab.id.clone());
+        let mut recorded = self.recorded.lock();
+        recorded
             .woken_pages
             .push((window_id.clone(), shown.to_vec()));
+        recorded.active_when_woken.push(active);
     }
 
     fn capture_shown(&self, _window_id: &WindowId) -> Option<crate::window::capture::CaptureShown> {
