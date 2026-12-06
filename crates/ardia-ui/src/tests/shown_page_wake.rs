@@ -4,7 +4,10 @@ use ardia_state::{Action, PageUpdate, TabId};
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::support::{Browser, tab_row};
+use crate::UiHost;
 use crate::window::browser_window::displayed_page_ids_in;
+
+type Woken = Vec<(ardia_state::WindowId, Vec<TabId>)>;
 
 fn empty_sidebar(browser: &Browser, cx: &mut TestAppContext) -> gpui::Point<gpui::Pixels> {
     browser.settle_rows(cx);
@@ -29,14 +32,20 @@ fn woken_by_a_press(
     browser: &Browser,
     cx: &mut TestAppContext,
     at: gpui::Point<gpui::Pixels>,
-) -> Vec<(ardia_state::WindowId, Vec<ardia_state::TabId>)> {
+) -> [Woken; 2] {
     browser.host.take_woken_pages();
     let mut visual = VisualTestContext::from_window(browser.handle.into(), cx);
     visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    let woken = browser.host.take_woken_pages();
+    let pressed = browser.host.take_woken_pages();
     visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    let released = browser.host.take_woken_pages();
     visual.run_until_parked();
-    woken
+    [pressed, released]
+}
+
+fn on_press_and_release(browser: &Browser, pages: Vec<TabId>) -> [Woken; 2] {
+    let woken = vec![(browser.window.clone(), pages)];
+    [woken.clone(), woken]
 }
 
 fn float_the_sidebar_in(browser: &Browser, cx: &mut TestAppContext) -> gpui::Bounds<gpui::Pixels> {
@@ -220,7 +229,7 @@ fn while_a_cold_switch_holds_the_old_page_up_the_wake_names_the_old_page(cx: &mu
     assert_eq!(browser.active(), second);
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        vec![(browser.window.clone(), vec![first.clone()])],
+        on_press_and_release(&browser, vec![first.clone()]),
         "the old page is the one on screen until the new one draws"
     );
     browser.act(
@@ -242,7 +251,7 @@ fn while_a_cold_switch_holds_the_old_page_up_the_wake_names_the_old_page(cx: &mu
         .clone();
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        vec![(browser.window.clone(), vec![first, peek])],
+        on_press_and_release(&browser, vec![first, peek]),
         "a Peek opened while the hold is up is on screen too"
     );
     crate::sidebar::motion_clock::run_freely();
@@ -263,7 +272,7 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
     let at = empty_sidebar(&browser, cx);
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        vec![(browser.window.clone(), vec![first, second.clone()])]
+        on_press_and_release(&browser, vec![first, second.clone()])
     );
     browser
         .host
@@ -285,7 +294,7 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
     );
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        Vec::new(),
+        [Vec::new(), Vec::new()],
         "a press there is the page's own"
     );
     let floating = float_the_sidebar_in(&browser, cx).center();
@@ -296,7 +305,7 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
     );
     assert_eq!(
         woken_by_a_press(&browser, cx, floating),
-        vec![(browser.window.clone(), vec![second])],
+        on_press_and_release(&browser, vec![second]),
         "a page in full screen is the only one on screen"
     );
 }
@@ -380,6 +389,6 @@ fn an_open_peek_page_is_named_after_the_page_under_it(cx: &mut TestAppContext) {
         .clone();
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
-        vec![(browser.window.clone(), vec![shown, peek])]
+        on_press_and_release(&browser, vec![shown, peek])
     );
 }
