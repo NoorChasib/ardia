@@ -533,7 +533,12 @@ impl AppCoordinator {
                 spawner: None,
                 parked: Vec::new(),
             })),
-            bridge: ardia_profile::strict::Mutex::new(Bridge::default()),
+            bridge: ardia_profile::strict::Mutex::new(Bridge {
+                switch_prewarms: crate::switch_prewarm::Wakes::at_launch(backend, &|name| {
+                    std::env::var(name).ok()
+                }),
+                ..Bridge::default()
+            }),
             #[cfg(not(target_os = "macos"))]
             sync_pickers: Mutex::default(),
             effects: Mutex::new(Vec::new()),

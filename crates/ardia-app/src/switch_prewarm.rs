@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use ardia_engine::EngineTabId;
+use ardia_engine::{EngineBackend, EngineTabId};
 use ardia_state::{TabId, WindowId};
 
 use crate::coordinator::AppCoordinator;
 
-pub const PREWARM_ENV: &str = "ARDIA_SWITCH_PREWARM";
+pub const SWITCH_PREWARM_ENV: &str = "ARDIA_SWITCH_PREWARM";
 pub const WAKE_FRAMES: &str = "wakeFrames";
 pub const WAKE_GAP: Duration = Duration::from_millis(100);
 
@@ -14,15 +14,10 @@ pub fn turned_off(value: Option<&str>) -> bool {
     matches!(value, Some("off" | "0" | "false"))
 }
 
+#[derive(Default)]
 pub struct Wakes {
     on: bool,
     last: HashMap<WindowId, Instant>,
-}
-
-impl Default for Wakes {
-    fn default() -> Self {
-        Wakes::from_env(&|name| std::env::var(name).ok())
-    }
 }
 
 impl Wakes {
@@ -33,8 +28,8 @@ impl Wakes {
         }
     }
 
-    pub fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Wakes {
-        Wakes::new(!turned_off(env(PREWARM_ENV).as_deref()))
+    pub fn at_launch(backend: EngineBackend, env: &dyn Fn(&str) -> Option<String>) -> Wakes {
+        Wakes::new(backend == EngineBackend::Mac && !turned_off(env(SWITCH_PREWARM_ENV).as_deref()))
     }
 
     pub fn due(&self, window: &WindowId, now: Instant) -> bool {
@@ -117,13 +112,16 @@ mod tests {
             .clone()
     }
 
-    fn wakes(world: &World, tab: &TabId) -> usize {
-        world
-            .engine
-            .page_calls(world.engine_tab(tab))
+    fn wake_calls(engine: &ardia_engine::MockBrowserEngine, page: EngineTabId) -> usize {
+        engine
+            .page_calls(page)
             .iter()
             .filter(|(kind, frame, json)| kind == "wakeFrames" && frame.is_empty() && json == "{}")
             .count()
+    }
+
+    fn wakes(world: &World, tab: &TabId) -> usize {
+        wake_calls(&world.engine, world.engine_tab(tab))
     }
 
     fn press(world: &World, window: &WindowId, shown: &[TabId]) {
@@ -283,25 +281,136 @@ mod tests {
     }
 
     #[test]
-    fn launched_with_the_switch_off_a_press_sends_nothing() {
-        let world = world(0);
+    fn a_named_page_without_a_live_engine_tab_is_passed_over_on_the_same_press() {
+        let world = world(1);
         let window = window_of(&world, &world.front);
-        world.app.bridge.lock().switch_prewarms = Wakes::from_env(&launched_with_off);
-        press(&world, &window, std::slice::from_ref(&world.front));
-        assert_eq!(wakes(&world, &world.front), 0);
+        let front = world.front.clone();
+        let other = world.hidden[0].clone();
+        let front_page = world.engine_tab(&front);
+        assert_eq!(
+            world.app.bridge.lock().tabs.remove_left(&front),
+            Some(front_page)
+        );
+        let _clock = held_clock(&world);
+        press(&world, &window, &[front, other.clone()]);
+        assert_eq!(wake_calls(&world.engine, front_page), 0);
+        assert_eq!(
+            wakes(&world, &other),
+            1,
+            "the next named page takes the wake on that press"
+        );
+    }
+
+    const LAUNCH_CASE: &str = "ARDIA_SWITCH_PREWARM_TEST_LAUNCH";
+
+    #[test]
+    fn a_launched_app_wakes_pages_only_on_the_mac_engine_and_not_with_the_switch_off() {
+        for (backend, setting, woken) in [
+            ("Mac", None, 1),
+            ("Mac", Some("off"), 0),
+            ("Linux", None, 0),
+            ("Windows", None, 0),
+        ] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args([
+                    "--exact",
+                    "switch_prewarm::tests::a_press_in_an_app_launched_in_a_child_process",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env(LAUNCH_CASE, backend)
+                .env_remove("ARDIA_SWITCH_PREWARM");
+            if let Some(setting) = setting {
+                child.env("ARDIA_SWITCH_PREWARM", setting);
+            }
+            let output = child.output().unwrap();
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{text}");
+            assert!(
+                text.contains(&format!("{LAUNCH_CASE}={backend} woke {woken}\n")),
+                "{backend} with ARDIA_SWITCH_PREWARM={setting:?}: {text}"
+            );
+        }
     }
 
     #[test]
-    fn the_launch_setting_is_ardia_switch_prewarm() {
+    fn a_press_in_an_app_launched_in_a_child_process() {
+        let Ok(backend) = std::env::var(LAUNCH_CASE) else {
+            return;
+        };
+        let reported = match backend.as_str() {
+            "Mac" => EngineBackend::Mac,
+            "Linux" => EngineBackend::Linux,
+            "Windows" => EngineBackend::Windows,
+            other => panic!("no engine named {other}"),
+        };
+        let store = Arc::new(ardia_state::BrowserStore::in_memory(
+            ardia_state::BrowserState::from_session(
+                ardia_state::persistence::session::SessionData::fresh(Default::default()),
+                ardia_state::store::now_ms(),
+            ),
+            ardia_state::ids::IdGen::with_launch("prewarm"),
+        ));
+        let engine = Arc::new(ardia_engine::MockBrowserEngine::started().reporting(reported));
+        let app = AppCoordinator::new(
+            store,
+            engine.clone(),
+            crate::coordinator::CoordinatorConfig {
+                scratch: true,
+                ..Default::default()
+            },
+        );
+        app.set_waker(|| {});
+        app.start();
+        let window = app.store().snapshot().window_order[0].clone();
+        let tab = app
+            .dispatch_action(Action::NewTab {
+                window: window.clone(),
+                tab: NewTab {
+                    url: Some("https://launched.example/".into()),
+                    ..NewTab::default()
+                },
+            })
+            .expect("the tab opens")
+            .tab
+            .expect("a tab id");
+        for _ in 0..12 {
+            if app.pump().rounds == 0 {
+                break;
+            }
+        }
+        let page = app.engine_tab(&tab).expect("the page is live");
+        ardia_ui::UiHost::wake_shown_page(app.as_ref(), &window, std::slice::from_ref(&tab));
+        println!("{LAUNCH_CASE}={backend} woke {}", wake_calls(&engine, page));
+    }
+
+    #[test]
+    fn the_launch_reads_ardia_switch_prewarm_and_wakes_only_the_mac_engine() {
         let window = WindowId::new("w-launch");
         let now = Instant::now();
-        assert!(!Wakes::from_env(&launched_with_off).due(&window, now));
-        assert!(Wakes::from_env(&|_| None).due(&window, now));
+        let on = |backend, env: &dyn Fn(&str) -> Option<String>| {
+            Wakes::at_launch(backend, env).due(&window, now)
+        };
+        assert!(on(EngineBackend::Mac, &|_| None));
+        assert!(!on(EngineBackend::Mac, &launched_with_off));
         assert!(
-            Wakes::from_env(&|name| (name != "ARDIA_SWITCH_PREWARM").then(|| "off".to_owned()))
-                .due(&window, now),
+            on(EngineBackend::Mac, &|name| {
+                (name != "ARDIA_SWITCH_PREWARM").then(|| "off".to_owned())
+            }),
             "only that name is read"
         );
+        for backend in [
+            EngineBackend::Linux,
+            EngineBackend::Windows,
+            EngineBackend::Mock,
+        ] {
+            assert!(!on(backend, &|_| None), "{backend:?}");
+        }
     }
 
     #[test]

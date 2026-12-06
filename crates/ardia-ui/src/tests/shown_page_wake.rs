@@ -1,9 +1,10 @@
 use ardia_engine::PageFrame;
 use ardia_state::model::Orientation;
-use ardia_state::{Action, PageUpdate};
+use ardia_state::{Action, PageUpdate, TabId};
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::support::{Browser, tab_row};
+use crate::window::browser_window::displayed_page_ids_in;
 
 fn empty_sidebar(browser: &Browser, cx: &mut TestAppContext) -> gpui::Point<gpui::Pixels> {
     browser.settle_rows(cx);
@@ -36,6 +37,35 @@ fn woken_by_a_press(
     visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     visual.run_until_parked();
     woken
+}
+
+fn float_the_sidebar_in(browser: &Browser, cx: &mut TestAppContext) -> gpui::Bounds<gpui::Pixels> {
+    let page = browser.bounds(cx, "page").expect("the page").center();
+    let mut visual = VisualTestContext::from_window(browser.handle.into(), cx);
+    visual.simulate_mouse_move(page, None, Modifiers::none());
+    visual.simulate_mouse_move(gpui::point(gpui::px(1.), page.y), None, Modifiers::none());
+    visual.run_until_parked();
+    assert!(
+        browser
+            .state()
+            .window(browser.window.as_str())
+            .expect("the window")
+            .chrome
+            .sidebar_peeking,
+        "moving to the edge floats the sidebar in"
+    );
+    browser
+        .handle
+        .update(cx, |view, window, cx| {
+            view.peek.snap(1.0);
+            window.refresh();
+            cx.notify();
+        })
+        .expect("the browser window");
+    browser.redraw(cx);
+    browser
+        .bounds(cx, "peek-sidebar")
+        .expect("the floating sidebar")
 }
 
 #[gpui::test]
@@ -235,6 +265,9 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
         woken_by_a_press(&browser, cx, at),
         vec![(browser.window.clone(), vec![first, second.clone()])]
     );
+    browser
+        .host
+        .set_native_views(second.clone(), page_view(0x4200_0200), None);
     browser.act(
         cx,
         Action::UpdatePage {
@@ -246,10 +279,82 @@ fn the_wake_names_every_pane_of_a_split_and_only_a_full_screen_page(cx: &mut Tes
         },
     );
     browser.redraw(cx);
+    assert!(
+        cx.hit_test_native_view(browser.handle.into(), at).is_some(),
+        "the page in full screen covers where the sidebar was"
+    );
     assert_eq!(
         woken_by_a_press(&browser, cx, at),
+        Vec::new(),
+        "a press there is the page's own"
+    );
+    let floating = float_the_sidebar_in(&browser, cx).center();
+    assert!(
+        cx.hit_test_native_view(browser.handle.into(), floating)
+            .is_none(),
+        "the floating sidebar is above the page"
+    );
+    assert_eq!(
+        woken_by_a_press(&browser, cx, floating),
         vec![(browser.window.clone(), vec![second])],
         "a page in full screen is the only one on screen"
+    );
+}
+
+#[gpui::test]
+fn a_peek_is_left_out_while_a_page_is_in_full_screen(cx: &mut TestAppContext) {
+    let browser = Browser::open(cx);
+    let outgoing = browser.active();
+    let shown = browser.new_tab(cx, "https://shown.test/");
+    browser.act(
+        cx,
+        Action::OpenPeek {
+            window: browser.window.clone(),
+            url: "https://peek.example".into(),
+            source: None,
+        },
+    );
+    let peek = browser
+        .state()
+        .shown_peek(browser.window.as_str())
+        .expect("the peek is shown")
+        .tab_id
+        .clone();
+    let named =
+        |held: Option<&TabId>| displayed_page_ids_in(&browser.state(), &browser.window, held);
+    assert_eq!(named(None), vec![shown.clone(), peek.clone()]);
+    assert_eq!(named(Some(&outgoing)), vec![outgoing.clone(), peek.clone()]);
+    browser
+        .host
+        .store()
+        .dispatch(Action::UpdatePage {
+            tab: shown.clone(),
+            update: PageUpdate {
+                fullscreen: Some(true),
+                ..PageUpdate::default()
+            },
+        })
+        .expect("the page goes full screen");
+    assert!(
+        browser
+            .state()
+            .shown_peek(browser.window.as_str())
+            .is_some(),
+        "the Peek stays open until the window's next frame"
+    );
+    assert_eq!(
+        named(None),
+        vec![shown],
+        "the window draws no Peek over a page in full screen"
+    );
+    assert_eq!(named(Some(&outgoing)), vec![outgoing]);
+    browser.redraw(cx);
+    assert!(
+        browser
+            .state()
+            .shown_peek(browser.window.as_str())
+            .is_none(),
+        "that frame closes the Peek"
     );
 }
 

@@ -3623,19 +3623,11 @@ impl BrowserWindowView {
     }
 
     fn displayed_pages(&self) -> Vec<TabId> {
-        let mut shown = match &self.switch_hold {
-            Some(hold) => vec![hold.outgoing.clone()],
-            None => self.shown_page_ids(),
-        };
-        if let Some(peek) = self
-            .state
-            .shown_peek(self.window_id.as_str())
-            .filter(|_| self.full_screen_page().is_none())
-            && !shown.contains(&peek.tab_id)
-        {
-            shown.push(peek.tab_id.clone());
-        }
-        shown
+        displayed_page_ids_in(
+            &self.state,
+            &self.window_id,
+            self.switch_hold.as_ref().map(|hold| &hold.outgoing),
+        )
     }
 
     pub(crate) fn visible_tabs(&self) -> Vec<Arc<Tab>> {
@@ -5093,4 +5085,23 @@ fn shown_page_ids_in(state: &BrowserState, window_id: &WindowId) -> Vec<TabId> {
             .collect(),
         None => vec![active.id.clone()],
     }
+}
+
+pub(crate) fn displayed_page_ids_in(
+    state: &BrowserState,
+    window_id: &WindowId,
+    held: Option<&TabId>,
+) -> Vec<TabId> {
+    let mut shown = match held {
+        Some(outgoing) => vec![outgoing.clone()],
+        None => shown_page_ids_in(state, window_id),
+    };
+    if let Some(peek) = state
+        .shown_peek(window_id.as_str())
+        .filter(|_| state.fullscreen_tab(window_id.as_str()).is_none())
+        && !shown.contains(&peek.tab_id)
+    {
+        shown.push(peek.tab_id.clone());
+    }
+    shown
 }
